@@ -22,6 +22,7 @@ const unsigned long PONTE_TIMEOUT_MS = 6000; // sem dados da ponte
 WiFiClientSecure clienteTLS;
 String idToken = "";
 unsigned long tokenObtidoEm = 0;
+unsigned long proximoLogin = 0;  
 
 struct Leitura {
   bool novo = false;
@@ -38,14 +39,16 @@ bool ledLigado = false; // alterado por comando
 long long ultimoIdCmd = 0;
 String ultimoCmdTexto = "nenhum";
 
-unsigned long ultimoRecebido = 0;   
+unsigned long ultimoRecebido = 0;  
 unsigned long ultimoEnvio = 0, ultimoHistorico = 0, ultimoComando = 0;
 unsigned long ultimoStatus = 0, ultimoDesenho = 0, ultimaTentativaWifi = 0;
 int enviosOk = 0, enviosErro = 0;
 String estadoFirebase = "aguardando";
 
 bool entrarNoFirebase() {
-  clienteTLS.stop(); 
+  if (millis() < proximoLogin) return false;
+  proximoLogin = millis() + 20000;   // no maximo 1 tentativa a cada 20 s (evita bloqueio do Firebase)
+  clienteTLS.stop();  // host diferente do banco: nao reaproveitar a conexao
   HTTPClient http;
   String url = String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FB_API_KEY;
   if (!http.begin(clienteTLS, url)) return false;
@@ -61,7 +64,8 @@ bool entrarNoFirebase() {
 
   int codigo = http.POST(corpo);
   if (codigo != 200) {
-    Serial.printf("# login no Firebase falhou: HTTP %d\n", codigo);
+    String erroLogin = http.getString();
+    Serial.printf("# login no Firebase falhou: HTTP %d %s\n", codigo, erroLogin.c_str());
     http.end();
     clienteTLS.stop();
     return false;
@@ -75,10 +79,10 @@ bool entrarNoFirebase() {
   idToken = resp["idToken"].as<String>();
   tokenObtidoEm = millis();
   Serial.println("# login no Firebase ok");
+  proximoLogin = 0;
   return idToken.length() > 0;
 }
 
-// Faz uma requisicao ao Realtime Database. Retorna o codigo HTTP (ou <0 em erro local).
 int dbRequest(const char* metodo, const String& caminho, const String& corpo, String* resposta) {
   if (WiFi.status() != WL_CONNECTED) return -1;
   if (idToken.length() == 0 || millis() - tokenObtidoEm > TOKEN_VALIDADE_MS) {
@@ -95,9 +99,18 @@ int dbRequest(const char* metodo, const String& caminho, const String& corpo, St
   if (strcmp(metodo, "GET") == 0) codigo = http.GET();
   else codigo = http.sendRequest(metodo, corpo);
 
-  if (resposta != nullptr && codigo > 0) *resposta = http.getString();
+  String corpoResp = (codigo > 0) ? http.getString() : String("");
   http.end();
-  if (codigo == 401) idToken = "";  // forca novo login na proxima chamada
+
+  if (codigo < 200 || codigo >= 300) {
+    Serial.printf("# %s %s -> HTTP %d %s\n", metodo, caminho.c_str(), codigo, corpoResp.c_str());
+    clienteTLS.stop();  // descarta a conexao: a proxima requisicao comeca limpa
+    // So pede novo login se o token realmente venceu ou esta invalido.
+    if (codigo == 401 && (corpoResp.indexOf("expired") >= 0 || corpoResp.indexOf("parse") >= 0)) {
+      idToken = "";
+    }
+  }
+  if (resposta != nullptr) *resposta = corpoResp;
   return codigo;
 }
 
@@ -193,7 +206,7 @@ void lerComandos() {
   JsonDocument doc;
   if (deserializeJson(doc, resp)) return;
   long long id = doc["id_cmd"].as<long long>();
-  if (id == 0 || id == ultimoIdCmd) return;  // comando ja aplicado
+  if (id == 0 || id == ultimoIdCmd) return;  
   ultimoIdCmd = id;
 
   if (doc["intervalo_s"].is<int>()) {
@@ -246,6 +259,7 @@ void setup() {
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
   delay(100);
+  Serial.printf("\n# banco: %s | usuario: %s\n", FB_DB_URL, FB_EMAIL);
 
   oled.begin();
   oled.clearBuffer();
@@ -254,7 +268,7 @@ void setup() {
   oled.drawStr(0, 26, "Conectando Wi-Fi...");
   oled.sendBuffer();
 
-  clienteTLS.setInsecure(); 
+  clienteTLS.setInsecure();  
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);

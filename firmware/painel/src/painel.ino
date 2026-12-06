@@ -5,11 +5,11 @@
 #include <U8g2lib.h>
 #include "secrets.h"
 
-#define PIN_VEXT 21
-#define PIN_OLED_SDA 4
-#define PIN_OLED_SCL 15
-#define PIN_OLED_RST 16
-#define PIN_LED 25
+#define PIN_VEXT      21
+#define PIN_OLED_SDA   4
+#define PIN_OLED_SCL  15
+#define PIN_OLED_RST  16
+#define PIN_LED       25
 
 U8G2_SSD1306_128X64_NONAME_F_SW_I2C oled(U8G2_R0, /*clock=*/PIN_OLED_SCL, /*data=*/PIN_OLED_SDA, /*reset=*/PIN_OLED_RST);
 
@@ -25,6 +25,7 @@ const float VEL_MINIMA_KMH = 12.0; // usada no ETA se o onibus esta parado/lento
 WiFiClientSecure clienteTLS;
 String idToken = "";
 unsigned long tokenObtidoEm = 0;
+unsigned long proximoLogin = 0; // limita as tentativas de login
 
 // onibus
 bool busTemDados = false, busFix = false;
@@ -51,6 +52,8 @@ unsigned long ultimoStatus = 0, ultimoDesenho = 0, ultimaTentativaWifi = 0;
 String estadoFirebase = "aguardando";
 
 bool entrarNoFirebase() {
+  if (millis() < proximoLogin) return false;
+  proximoLogin = millis() + 20000;   // no maximo 1 tentativa a cada 20 s (evita bloqueio do Firebase)
   clienteTLS.stop();
   HTTPClient http;
   String url = String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FB_API_KEY;
@@ -67,7 +70,8 @@ bool entrarNoFirebase() {
 
   int codigo = http.POST(corpo);
   if (codigo != 200) {
-    Serial.printf("# login no Firebase falhou: HTTP %d\n", codigo);
+    String erroLogin = http.getString();
+    Serial.printf("# login no Firebase falhou: HTTP %d %s\n", codigo, erroLogin.c_str());
     http.end();
     clienteTLS.stop();
     return false;
@@ -81,6 +85,7 @@ bool entrarNoFirebase() {
   idToken = resp["idToken"].as<String>();
   tokenObtidoEm = millis();
   Serial.println("# login no Firebase ok");
+  proximoLogin = 0;
   return idToken.length() > 0;
 }
 
@@ -100,9 +105,18 @@ int dbRequest(const char* metodo, const String& caminho, const String& corpo, St
   if (strcmp(metodo, "GET") == 0) codigo = http.GET();
   else codigo = http.sendRequest(metodo, corpo);
 
-  if (resposta != nullptr && codigo > 0) *resposta = http.getString();
+  String corpoResp = (codigo > 0) ? http.getString() : String("");
   http.end();
-  if (codigo == 401) idToken = "";
+
+  if (codigo < 200 || codigo >= 300) {
+    Serial.printf("# %s %s -> HTTP %d %s\n", metodo, caminho.c_str(), codigo, corpoResp.c_str());
+    clienteTLS.stop();  // descarta a conexao: a proxima requisicao comeca limpa
+    // So pede novo login se o token realmente venceu ou esta invalido.
+    if (codigo == 401 && (corpoResp.indexOf("expired") >= 0 || corpoResp.indexOf("parse") >= 0)) {
+      idToken = "";
+    }
+  }
+  if (resposta != nullptr) *resposta = corpoResp;
   return codigo;
 }
 
@@ -286,10 +300,10 @@ void desenhar() {
 void atualizarLed() {
   bool semSinal = !busTemDados || (millis() - busMudouEm > SEM_SINAL_MS);
   if (millis() < mensagemAte) {
-    digitalWrite(PIN_LED, (millis() / 120) % 2);       // pisca rapido: mensagem
+    digitalWrite(PIN_LED, (millis() / 120) % 2); // pisca rapido: mensagem
   } else if (!semSinal && busFix &&
              distanciaM(busLat, busLng, pontoLat, pontoLng) < raioM) {
-    digitalWrite(PIN_LED, (millis() / 500) % 2);       // pisca devagar: onibus perto
+    digitalWrite(PIN_LED, (millis() / 500) % 2); // pisca devagar: onibus perto
   } else {
     digitalWrite(PIN_LED, LOW);
   }
@@ -303,6 +317,7 @@ void setup() {
 
   Serial.begin(115200);
   delay(100);
+  Serial.printf("\n# banco: %s | usuario: %s\n", FB_DB_URL, FB_EMAIL);
 
   oled.begin();
   oled.clearBuffer();
@@ -311,7 +326,7 @@ void setup() {
   oled.drawStr(0, 26, "Conectando Wi-Fi...");
   oled.sendBuffer();
 
-  clienteTLS.setInsecure(); 
+  clienteTLS.setInsecure();  // simplificacao academica: nao valida o certificado
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
