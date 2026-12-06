@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef2ec">
+<meta name="robots" content="noindex">
+<title>Admin · Rota Mamute</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { min-height: 100%; }
+  h1, h2, p { margin: 0; }
+
+  /* login */
+  .login { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+  .login-cartao { width: 100%; max-width: 400px; padding: 32px 28px 28px; border-radius: 24px; background: var(--fundo-superficie); box-shadow: var(--sombra-modal); display: flex; flex-direction: column; gap: 18px; }
+  .login-icone { width: 56px; height: 56px; border-radius: 16px; background: var(--marca-verde-claro); display: grid; place-items: center; }
+  .login-icone img { width: 28px; height: 28px; display: block; }
+  .titulo-pagina { font-family: var(--display); font-weight: 800; font-size: 30px; line-height: 1.1; letter-spacing: -.02em; }
+  .subtitulo { font-size: 15px; color: var(--texto-secundario); margin-top: 4px; }
+  .voltar { align-self: center; font-weight: 700; font-size: 14px; line-height: 1.3; color: var(--marca-verde); text-decoration: none; }
+  .voltar:hover { text-decoration: underline; }
+
+  /* painel */
+  .painel { max-width: 1440px; margin: 0 auto; padding: 24px 40px 100px; display: flex; flex-direction: column; gap: 24px; }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .topo-marca { display: flex; align-items: center; gap: 10px; }
+  .tag-admin { padding: 4px 10px; border-radius: 999px; background: var(--texto-principal); color: #fff; font-weight: 700; font-size: 13px; line-height: 1.3; }
+  .conta { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .conta-email { font-size: 14px; color: var(--texto-secundario); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grade { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .coluna { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+  .cartao { background: var(--fundo-superficie); border-radius: 20px; box-shadow: var(--sombra-cartao); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .cartao h2 { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 1.2; }
+  .cartao h2 img { width: 22px; height: 22px; display: block; }
+
+  .linha-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--borda-padrao); }
+  .linha-status .estado-esp { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .linha-status .quando { font-weight: 400; font-size: 14px; color: var(--texto-secundario); }
+  .bolinha { width: 9px; height: 9px; border-radius: 50%; background: var(--estado-inativo); flex: none; }
+  .bolinha.on { background: var(--estado-vivo); } .bolinha.off { background: var(--estado-alerta); }
+  .numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .numero { padding: 10px 12px; border-radius: 12px; background: var(--fundo-app); }
+  .numero b { display: block; font-family: var(--display); font-weight: 700; font-size: 22px; line-height: 1.1; }
+  .numero span { font-size: 13px; line-height: 1.3; color: var(--texto-secundario); }
+
+  .grupo { display: flex; flex-direction: column; gap: 6px; }
+  .grupo > .rotulo { font-weight: 700; font-size: 14px; line-height: 1.3; color: var(--texto-secundario); }
+  .linha-led { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; }
+
+  /* interruptor */
+  .interruptor { position: relative; width: 48px; height: 28px; flex: none; }
+  .interruptor input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+  .interruptor i { position: absolute; inset: 0; border-radius: 14px; background: var(--estado-desligado); transition: background .2s; }
+  .interruptor i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16, 36, 26, .3); transition: transform .25s var(--mola); }
+  .interruptor input:checked + i { background: var(--marca-verde); }
+  .interruptor input:checked + i::after { transform: translateX(20px); }
+  .interruptor input:focus-visible + i { outline: 3px solid var(--marca-azul); outline-offset: 2px; }
+
+  /* controle deslizante */
+  .raio-rotulo { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; line-height: 1.3; }
+  .raio-rotulo span:first-child { color: var(--texto-secundario); }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: none; --p: 17%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--marca-verde) var(--p), var(--borda-padrao) var(--p)); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--borda-padrao); }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--marca-verde); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: #fff; border: 3px solid var(--marca-verde); box-shadow: 0 1px 4px rgba(16, 36, 26, .25); }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--marca-verde); }
+
+  /* mapa de edição dos pontos */
+  .dica { font-size: 14px; line-height: 1.4; color: var(--texto-secundario); margin-top: -8px; }
+  #mapa-admin { position: relative; height: 620px; border-radius: 14px; overflow: hidden; }
+  .zoom { position: absolute; z-index: 800; right: 12px; top: 12px; display: flex; flex-direction: column; border-radius: 10px; background: #fff; box-shadow: var(--sombra-cartao); overflow: hidden; }
+  .zoom button { width: 36px; height: 36px; border: 0; background: none; font-weight: 700; font-size: 18px; }
+  .zoom button:hover { background: var(--fundo-app); }
+  /* pino fixo no centro: o mapa é que se move */
+  .mira { position: absolute; z-index: 650; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+  .mira .parada-pino { transition: transform .2s var(--ease-saida); }
+  .mira .halo {
+    position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%;
+    border: 2px solid var(--marca-azul); opacity: 0; transform: scale(.55);
+    transition: opacity .2s var(--ease-saida), transform .2s var(--ease-saida);
+  }
+  .mira.movendo .halo { opacity: .55; transform: scale(1); }
+  .mira.movendo .parada-pino { transform: scale(1.12); transition-duration: .16s; }
+  .coords {
+    position: absolute; z-index: 800; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 10px;
+    background: #fff; box-shadow: var(--sombra-cartao); font-size: 13px; font-weight: 700; color: var(--texto-secundario);
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mira .parada-pino, .mira .halo { transition: opacity .15s linear; }
+    .mira.movendo .parada-pino { transform: none; }
+    .mira .halo, .mira.movendo .halo { transform: none; }
+  }
+  .mira[hidden], .coords[hidden], .acoes [hidden] { display: none !important; }
+  .acoes { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+  .pontos-escolha { display: flex; gap: 10px; align-items: center; margin-right: auto; }
+  .pontos-escolha .segmentado { min-width: 220px; }
+
+  /* toast */
+  .toast {
+    position: fixed; z-index: 900; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+    display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; max-width: calc(100vw - 32px);
+    background: var(--texto-principal); color: #fff; font-weight: 700; font-size: 15px; line-height: 1.4; box-shadow: var(--sombra-flutuante);
+    transition: opacity .25s, transform .35s var(--mola);
+  }
+  .toast.mostra { opacity: 1; transform: translate(-50%, 0); }
+  .toast .selo { width: 20px; height: 20px; border-radius: 10px; background: var(--estado-vivo); display: grid; place-items: center; flex: none; }
+  .toast .selo img { width: 14px; height: 14px; display: block; }
+  .toast.erro .selo { background: var(--estado-alerta); font-size: 13px; }
+
+  .banner-config { padding: 12px 16px; border-radius: 12px; background: var(--estado-alerta-fundo); color: var(--estado-alerta-texto); font-weight: 700; font-size: 14px; }
+
+  @media (max-width: 980px) {
+    .painel { padding: 54px 16px 100px; padding-top: calc(env(safe-area-inset-top) + 24px); }
+    .grade { grid-template-columns: minmax(0, 1fr); }
+    #mapa-admin { height: 300px; }
+    .conta-email { display: none; }
+    .pontos-escolha { width: 100%; margin-right: 0; }
+    .pontos-escolha .segmentado { flex: 1; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<main class="login" id="tela-login">
+  <form class="login-cartao" id="form-login" autocomplete="on">
+    <div class="login-icone"><img src="assets/cadeado.svg" alt=""></div>
+    <div>
+      <h1 class="titulo-pagina">Área do admin</h1>
+      <p class="subtitulo">Controle o rastreador e o painel do ponto.</p>
+    </div>
+    <label class="campo" id="campo-email"><span>E-mail</span><input type="email" id="login-email" autocomplete="username" placeholder="voce@ufla.br" required></label>
+    <label class="campo" id="campo-senha"><span>Senha</span><input type="password" id="login-senha" autocomplete="current-password" placeholder="••••••••" required></label>
+    <p class="ajuda erro" id="login-erro" role="alert" hidden style="margin-top:-8px"></p>
+    <button class="botao bloco" type="submit" id="btn-entrar">Entrar</button>
+    <a class="voltar" href="./">← Voltar ao mapa</a>
+  </form>
+</main>
+
+<!-- Painel -->
+<div class="painel" id="tela-painel" hidden>
+  <header class="topo">
+    <div class="topo-marca">
+      <a class="marca" href="./" aria-label="Voltar ao mapa"><span class="marca-icone"><img src="assets/onibus.svg" alt=""></span>Mamute</a>
+      <span class="tag-admin">admin</span>
+    </div>
+    <div class="conta">
+      <span class="conta-email" id="admin-quem"></span>
+      <button class="botao sec" type="button" id="btn-sair">Sair</button>
+    </div>
+  </header>
+
+  <p class="banner-config" id="banner-config" hidden>Falta configurar o Firebase. Preencha o arquivo firebase-config.js e recarregue a página.</p>
+
+  <div class="grade">
+    <div class="coluna">
+      <section class="cartao" aria-labelledby="h-disp">
+        <h2 id="h-disp"><img src="assets/chip.svg" alt="">Dispositivos</h2>
+        <div>
+          <div class="linha-status"><span>Rastreador (ESP #1)</span><span class="estado-esp"><i class="bolinha" id="b-rast"></i><span id="t-rast">sem dados</span><span class="quando" id="q-rast"></span></span></div>
+          <div class="linha-status"><span>Painel do ponto (ESP #2)</span><span class="estado-esp"><i class="bolinha" id="b-pain"></i><span id="t-pain">sem dados</span><span class="quando" id="q-pain"></span></span></div>
+        </div>
+        <div class="numeros">
+          <div class="numero"><b id="n-sats">–</b><span>satélites</span></div>
+          <div class="numero"><b id="n-vel">–</b><span>km/h</span></div>
+          <div class="numero"><b id="n-idade">–</b><span>última posição</span></div>
+        </div>
+      </section>
+
+      <section class="cartao" aria-labelledby="h-rast">
+        <h2 id="h-rast"><img src="assets/alvo.svg" alt="">Rastreador</h2>
+        <div class="grupo">
+          <span class="rotulo" id="rot-intervalo">Enviar posição a cada</span>
+          <div class="segmentado" id="seg-intervalo" role="radiogroup" aria-labelledby="rot-intervalo">
+            <span class="fundo" aria-hidden="true"></span>
+            <input type="radio" name="intervalo" id="i1" value="1"><label for="i1">1 s</label>
+            <input type="radio" name="intervalo" id="i2" value="2" checked><label for="i2">2 s</label>
+            <input type="radio" name="intervalo" id="i5" value="5"><label for="i5">5 s</label>
+            <input type="radio" name="intervalo" id="i10" value="10"><label for="i10">10 s</label>
+            <input type="radio" name="intervalo" id="i30" value="30"><label for="i30">30 s</label>
+          </div>
+        </div>
+        <label class="linha-led"><span>LED do rastreador</span><span class="interruptor"><input type="checkbox" id="c-led" role="switch"><i></i></span></label>
+        <button class="botao bloco" type="button" id="btn-rast">Enviar ao rastreador</button>
+      </section>
+
+      <section class="cartao" aria-labelledby="h-pain">
+        <h2 id="h-pain"><img src="assets/tela.svg" alt="">Painel do ponto</h2>
+        <div class="grupo">
+          <span class="rotulo" id="rot-ponto">Ponto mostrado</span>
+          <div class="segmentado" id="seg-ponto" role="radiogroup" aria-labelledby="rot-ponto">
+            <span class="fundo" aria-hidden="true"></span>
+            <input type="radio" name="ponto-painel" id="pp-portaria" value="portaria"><label for="pp-portaria">Portaria</label>
+            <input type="radio" name="ponto-painel" id="pp-cantina" value="cantina" checked><label for="pp-cantina">Cantina</label>
+          </div>
+        </div>
+        <div class="grupo" style="gap:10px">
+          <div class="raio-rotulo"><label for="c-raio">Avisar quando estiver a</label><span id="raio-valor">150 m</span></div>
+          <input type="range" id="c-raio" min="20" max="1000" step="10" value="150">
+        </div>
+        <label class="campo" id="campo-msg"><span>Mensagem no painel</span><input type="text" id="c-msg" maxlength="80" placeholder="Ex.: Proximo onibus em 5 min"></label>
+        <p class="ajuda" id="contador" style="margin-top:-6px">0/80 · sem acentos</p>
+        <button class="botao bloco" type="button" id="btn-pain">Enviar ao painel</button>
+      </section>
+    </div>
+
+    <div class="coluna">
+      <section class="cartao" aria-labelledby="h-pos">
+        <h2 id="h-pos"><img src="assets/ponto-admin.svg" alt="">Posição dos pontos</h2>
+        <p class="dica"><span id="dica-txt">Escolha um ponto e toque em Editar para mudar de lugar.</span></p>
+        <div id="mapa-admin" aria-label="Mapa para posicionar as paradas">
+          <div class="zoom"><button type="button" id="z-mais" aria-label="Aproximar">+</button><button type="button" id="z-menos" aria-label="Afastar">−</button></div>
+          <div class="mira" id="mira" aria-hidden="true" hidden><span class="halo"></span></div>
+          <div class="coords" id="coords" hidden></div>
+        </div>
+        <div class="acoes">
+          <div class="pontos-escolha">
+            <div class="segmentado" id="seg-editar" role="radiogroup" aria-label="Ponto a posicionar">
+              <span class="fundo" aria-hidden="true"></span>
+              <input type="radio" name="editar" id="e-portaria" value="portaria" checked><label for="e-portaria">Portaria</label>
+              <input type="radio" name="editar" id="e-cantina" value="cantina"><label for="e-cantina">Cantina</label>
+            </div>
+          </div>
+          <button class="botao sec" type="button" id="btn-editar">Editar Portaria</button>
+          <button class="botao sec" type="button" id="btn-cancelar" hidden>Cancelar</button>
+          <button class="botao" type="button" id="btn-salvar" hidden>Salvar Portaria</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="selo"><img src="assets/check.svg" alt=""></span><span id="toast-txt"></span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
