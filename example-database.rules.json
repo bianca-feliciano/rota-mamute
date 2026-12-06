@@ -1,14 +1,14 @@
 {
   "rules": {
     "mamute": {
-      ".read": true,
+      ".read": "auth != null",
       "posicao":   { ".write": "auth != null && auth.uid === 'COLE_AQUI_UID_DISPOSITIVOS'" },
       "historico": { ".write": "auth != null && auth.uid === 'COLE_AQUI_UID_DISPOSITIVOS'" },
       "status":    { ".write": "auth != null && auth.uid === 'COLE_AQUI_UID_DISPOSITIVOS'" },
       "comandos":  { ".write": "auth != null && auth.uid === 'COLE_AQUI_UID_ADMIN'" }
     },
     "pontos": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && auth.uid === 'COLE_AQUI_UID_ADMIN'"
     }
   }
